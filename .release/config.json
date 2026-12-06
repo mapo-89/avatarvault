@@ -9,7 +9,9 @@
     "version_files": [
         {
             "path": "config/app-version.json",
-            "keys": ["release_version"]
+            "keys": [
+                "release_version"
+            ]
         }
     ],
     "release_branches": [
@@ -19,6 +21,18 @@
         "main": "main",
         "release_prefix": "release/",
         "prepare_ci": {
+            "workflows": [
+                "ci.yml",
+                "release-policy.yml"
+            ],
+            "repository": "mapo-89/avatarvault"
+        },
+        "prepare_label": {
+            "scope": "repository",
+            "name": "release-ready",
+            "id": 13030587730
+        },
+        "publish_ci": {
             "workflows": [
                 "ci.yml",
                 "release-policy.yml"
