@@ -5,7 +5,7 @@ on:
     branches: [main, 'release/**']
     types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
-    branches: [main, 'release/**', 'chore/ci-standards']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -29,28 +29,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: Load pinned CI standards
-        env:
-          CI_STANDARDS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name && github.event.pull_request.head.repo.full_name != github.repository }}
-          CI_STANDARDS_TOKEN: ${{ secrets.CI_STANDARDS_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/.ci/bootstrap.sh"
       - name: Verify exact tested release source
         id: snapshot
         env:
-          CI_STANDARDS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name && github.event.pull_request.head.repo.full_name != github.repository }}
           GH_TOKEN: ${{ github.token }}
           CI_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           CI_SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          CI_SOURCE_EVENT: ${{ github.event_name }}
+          CI_SOURCE_BASE: ${{ github.base_ref }}
+          CI_SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          CI_SOURCE_ACTOR: ${{ github.event.pull_request.user.login || github.actor }}
         run: |
-          if [ "$CI_STANDARDS_FORK" = true ]; then
-            echo "metadata_only=false" >> "$GITHUB_OUTPUT"
-          else
-            node "$CI_STANDARDS_DIR/lib/release-check.mjs"
+          if [ "$CI_SOURCE_BASE" = main ]; then
+              git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
           fi
+          node .release/release-check.mjs
 
   application:
     needs: release_snapshot
@@ -72,12 +68,6 @@ jobs:
       MAIL_MAILER: array
     steps:
       - uses: actions/checkout@v7
-      - name: Load pinned CI standards
-        shell: bash
-        env:
-          CI_STANDARDS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name && github.event.pull_request.head.repo.full_name != github.repository }}
-          CI_STANDARDS_TOKEN: ${{ secrets.CI_STANDARDS_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/.ci/bootstrap.sh"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -85,19 +75,23 @@ jobs:
           extensions: ctype, curl, dom, exif, fileinfo, gd, intl, mbstring, pdo_mysql, pdo_sqlite, sqlite3, tokenizer, xml, zip, bcmath
           coverage: none
       - name: Prepare isolated configuration
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" laravel.environment
+        run: cp .env.example .env
       - name: Validate Composer manifest
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.package-validate
+        run: composer validate --no-check-publish
       - name: Install locked dependencies
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.install
+        run: composer install --no-interaction --no-progress --prefer-dist
       - name: Validate Composer and PSR-4 loading
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.validate
+        run: |
+          composer check-composer
+          composer check-autoload
       - name: Audit Composer dependencies
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.audit
+        run: composer audit
       - name: Check installed runtime requirements
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.platform
+        run: composer check-platform-reqs
       - name: Prepare application
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" laravel.prepare
+        run: |
+          php artisan key:generate --ansi
+          php artisan config:clear
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -108,7 +102,7 @@ jobs:
           npm run lint
           npm run build
       - name: Check PHP formatting
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.style
+        run: composer check-style
       - name: Run application tests
         run: vendor/bin/phpunit
 
@@ -126,19 +120,13 @@ jobs:
       SESSION_DRIVER: array
     steps:
       - uses: actions/checkout@v7
-      - name: Load pinned CI standards
-        shell: bash
-        env:
-          CI_STANDARDS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name && github.event.pull_request.head.repo.full_name != github.repository }}
-          CI_STANDARDS_TOKEN: ${{ secrets.CI_STANDARDS_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/.ci/bootstrap.sh"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           tools: composer:v2
           extensions: ctype, curl, dom, exif, fileinfo, gd, intl, mbstring, pdo_mysql, pdo_sqlite, sqlite3, tokenizer, xml, zip, bcmath
           coverage: none
-      - run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" laravel.environment
+      - run: cp .env.example .env
       - run: composer install --no-dev --no-interaction --no-progress --prefer-dist
       - run: composer check-platform-reqs --no-dev
       - name: Boot application on supported minimum
@@ -157,17 +145,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Load pinned CI standards
-        shell: bash
-        env:
-          CI_STANDARDS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name && github.event.pull_request.head.repo.full_name != github.repository }}
-          CI_STANDARDS_TOKEN: ${{ secrets.CI_STANDARDS_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/.ci/bootstrap.sh"
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Audit locked frontend dependencies
-        run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" frontend.audit
+        run: npm run audit
 
   postgres-migrations:
     needs: release_snapshot
@@ -198,19 +180,13 @@ jobs:
       SESSION_DRIVER: array
     steps:
       - uses: actions/checkout@v7
-      - name: Load pinned CI standards
-        shell: bash
-        env:
-          CI_STANDARDS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name && github.event.pull_request.head.repo.full_name != github.repository }}
-          CI_STANDARDS_TOKEN: ${{ secrets.CI_STANDARDS_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/.ci/bootstrap.sh"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           tools: composer:v2
           extensions: ctype, curl, dom, exif, fileinfo, gd, intl, mbstring, pdo_pgsql, tokenizer, xml, zip, bcmath
           coverage: none
-      - run: node "$GITHUB_WORKSPACE/.ci/run-check.mjs" composer.install
+      - run: composer install --no-interaction --no-progress --prefer-dist
       - name: Verify schema and legacy migration against PostgreSQL
         run: vendor/bin/phpunit --filter=LegacyMigrationTest
 
@@ -254,3 +230,35 @@ jobs:
           curl -fsS -o /dev/null "http://$address/build/$asset"
           test "$(docker exec "$container" id -u)" -ne 0
           docker exec "$container" test ! -f /var/www/html/.env
+
+  ci:
+    name: CI gate
+    needs: [release_snapshot, application, minimum-runtime, dependency-audit, postgres-migrations, docker-runtime]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every expected check to succeed
+        env:
+          RELEASE_SNAPSHOT_RESULT: ${{ needs.release_snapshot.result }}
+          APPLICATION_RESULT: ${{ needs.application.result }}
+          MINIMUM_RUNTIME_RESULT: ${{ needs.minimum-runtime.result }}
+          DEPENDENCY_AUDIT_RESULT: ${{ needs.dependency-audit.result }}
+          POSTGRES_MIGRATIONS_RESULT: ${{ needs.postgres-migrations.result }}
+          DOCKER_RUNTIME_RESULT: ${{ needs.docker-runtime.result }}
+          METADATA_ONLY: ${{ needs.release_snapshot.outputs.metadata_only }}
+        run: |
+          set -euo pipefail
+          test "$RELEASE_SNAPSHOT_RESULT" = success
+          if [ "$METADATA_ONLY" = true ]; then
+              test "$APPLICATION_RESULT" = skipped
+              test "$MINIMUM_RUNTIME_RESULT" = skipped
+              test "$DEPENDENCY_AUDIT_RESULT" = skipped
+              test "$POSTGRES_MIGRATIONS_RESULT" = skipped
+              test "$DOCKER_RUNTIME_RESULT" = skipped
+          else
+              test "$APPLICATION_RESULT" = success
+              test "$MINIMUM_RUNTIME_RESULT" = success
+              test "$DEPENDENCY_AUDIT_RESULT" = success
+              test "$POSTGRES_MIGRATIONS_RESULT" = success
+              test "$DOCKER_RUNTIME_RESULT" = success
+          fi
