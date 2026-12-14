@@ -18,7 +18,7 @@ to be squashed. Both kinds of work may be mixed. Ordinary work commits do not
 update version metadata or CHANGELOG.md. Once the intended release scope is
 complete, validate the exact implementation commit through a draft release PR.
 Only after all configured CI workflows are green, run
-`node .release/branches.mjs prepare` once. Ready PRs still require a prepared tip
+authorize preparation through `release-ready` once. Ready PRs still require a prepared tip
 and fresh checks; do not create version commits during CI troubleshooting.
 If more commits follow preparation, defer the refresh until the release scope is
 complete again, then rerun prepare and checks before merging the release PR.
@@ -50,14 +50,21 @@ Collect dependency updates with the other work; prepare once when the release
 scope is complete, refreshing only at finalization if later commits were added.
 No bot commit authorizes a release.
 
-## Shared CI standards
+## Label-driven release preparation
 
-CI uses the private Gitea repository mapo-89/ci-standards, pinned by full commit SHA
-in .ci/standards.json. Shared check commands live there; keep project-specific
-services, runtime matrices and extra checks in the project workflow. The bootstrap
-uses only the dedicated repository-read CI_STANDARDS_TOKEN secret. Never reuse
-publication/deployment credentials or replace the immutable pin with a branch.
-A metadata-only preparation commit or unchanged release merge may use the shared
-short check only when configured version fields, file modes and exact successful
-source CI are verified. Any other change or missing proof requires full CI. Exact
-current-commit CI and release-policy success remain mandatory before publication.
+When `branch_workflow.prepare_label` is configured, authorize final version
+preparation with `release-ready` and the exact configured label ID. Release notes
+are generated automatically from categorized commits; do not create a separate
+notes file. Approve the final implementation commit only after successful CI.
+Do not silently substitute manual preparation when the workflow fails. Further
+implementation commits require renewed approval. After the version commit,
+mark the PR ready for review and wait for fresh CI. Merging, publication and
+deployment require separate, explicit authorization.
+
+## Metadata-only release CI
+
+Keep this public repository self-contained. Preserve all application, runtime,
+frontend audit, PostgreSQL and Docker checks. The local release check allows a
+short path only with exact generated changelog and JSON version bytes, unchanged
+file modes and successful source CI. Otherwise run all application checks.
+Both configured exact main push workflows must succeed before publication.

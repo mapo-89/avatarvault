@@ -1,6 +1,8 @@
 name: Release
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -19,6 +21,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -27,12 +34,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Require release branch
         env:
-          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: test "$RELEASE_BRANCH" = main
       - name: Plan explicit release
         id: plan
@@ -45,7 +54,7 @@ jobs:
           --bump "$INPUT_BUMP" --version "$INPUT_VERSION"
       - name: Validate release tooling
         if: steps.plan.outputs.should_release == 'true'
-        run: node --test .release/release.test.mjs .release/changelog.test.mjs .release/branches.test.mjs .release/ci.test.mjs
+        run: node --test .release/release.test.mjs .release/changelog.test.mjs .release/branches.test.mjs .release/ci.test.mjs .release/label-prepare.test.mjs .release/release-check.test.mjs .release/publish-ci.test.mjs
       - name: Use prepared release merge
         id: metadata
         if: steps.plan.outputs.should_release == 'true'
@@ -56,16 +65,12 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.plan.outputs.version }}
         run: node .release/release.mjs notes --version "$RELEASE_VERSION" > "$RUNNER_TEMP/release-notes.md"
-      - name: Load pinned CI standards
-        if: steps.plan.outputs.should_release == 'true'
-        env:
-          CI_STANDARDS_TOKEN: ${{ secrets.CI_STANDARDS_TOKEN }}
-        run: bash "$GITHUB_WORKSPACE/.ci/bootstrap.sh"
       - name: Require successful CI on the exact main merge
         if: steps.plan.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node "$CI_STANDARDS_DIR/release/ci.mjs" publish
+          RELEASE_SHA: ${{ steps.plan.outputs.sha }}
+        run: node .release/publish-ci.mjs
       - name: Publish release
         if: steps.plan.outputs.should_release == 'true'
         env:
@@ -85,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ steps.plan.outputs.version }}
           RELEASE_TAG: ${{ steps.plan.outputs.tag }}
-          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: |
           set -euo pipefail
           gh release view "$RELEASE_TAG" --json body --jq .body > "$RUNNER_TEMP/changelog-notes.md"
