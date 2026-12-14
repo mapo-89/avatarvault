@@ -1,9 +1,14 @@
 name: Release policy
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: release-policy-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   release-policy:
     runs-on: ubuntu-latest
@@ -39,4 +44,4 @@ jobs:
         run: node .release/release.mjs check-commits --base "$BASE_SHA" --ref "$HEAD_SHA"
       - name: Test release engine
         run: |
-          node --test .release/release.test.mjs .release/changelog.test.mjs .release/branches.test.mjs .release/ci.test.mjs
+          node --test .release/release.test.mjs .release/changelog.test.mjs .release/branches.test.mjs .release/ci.test.mjs .release/label-prepare.test.mjs .release/release-check.test.mjs .release/publish-ci.test.mjs
