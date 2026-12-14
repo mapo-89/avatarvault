@@ -2,6 +2,18 @@
 
 All notable changes to `laravel-avatar-vault` will be documented in this file
 
+## v1.0.4 - 2026-12-14
+
+### 🔒 Security
+- Refresh vulnerable locked dependencies
+
+### 📦 Dependencies
+- Update Composer dependencies and resolve audit findings
+- Update npm minor and patch dependencies
+
+### 🔧 Chores
+- Make public CI self-contained and automate release preparation and notes
+
 ## v1.0.3 - 2026-11-24
 
 ### 📝 Documentation
