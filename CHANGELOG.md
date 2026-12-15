@@ -2,6 +2,12 @@
 
 All notable changes to `laravel-avatar-vault` will be documented in this file
 
+## v1.0.5 - 2026-12-15
+
+### 📦 Dependencies
+- Update Composer minor and patch dependencies
+- Update frontend tooling and Chokidar
+
 ## v1.0.4 - 2026-12-14
 
 ### 🔒 Security
