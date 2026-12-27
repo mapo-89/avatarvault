@@ -155,7 +155,7 @@ und den vorherigen Checkout; erhaltene Altdateien ersetzen kein Backup.
 
 ## Docker-Betrieb
 
-Das Produktionsimage nach CorePanel-Standard enthält PHP 8.5, Nginx, die
+Das Produktionsimage nach CorePanel-Standard enthält PHP 8.6, Nginx, die
 Composer-Abhängigkeiten und die gebauten Frontend-Dateien. Es lauscht auf Port
 8080 und bietet den Laravel-Healthcheck unter `/up`. Der Container läuft als
 `www-data`.
