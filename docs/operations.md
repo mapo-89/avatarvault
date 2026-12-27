@@ -150,7 +150,7 @@ retained legacy files are not a substitute for that backup.
 
 ## Docker deployment
 
-The CorePanel-based production image bundles PHP 8.5, Nginx, Composer
+The CorePanel-based production image bundles PHP 8.6, Nginx, Composer
 dependencies and compiled frontend assets. It listens on port 8080 and serves
 the Laravel health endpoint at `/up`. The image runs as `www-data`.
 
