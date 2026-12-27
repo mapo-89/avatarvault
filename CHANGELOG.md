@@ -2,6 +2,13 @@
 
 All notable changes to `laravel-avatar-vault` will be documented in this file
 
+## v1.0.6 - 2026-12-27
+
+### 📦 Dependencies
+- Update CorePanel and Composer dependencies (#34)
+- Update Vue and frontend tooling (#35)
+- Update the production image to PHP 8.6 (#33)
+
 ## v1.0.5 - 2026-12-15
 
 ### 📦 Dependencies
