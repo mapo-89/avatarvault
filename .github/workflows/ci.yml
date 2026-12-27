@@ -208,12 +208,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          trust_proxies="$(mktemp)"
+          printf '%s\n' '<?php' '$middleware->trustProxies("127.0.0.1");' > "$trust_proxies"
+          chmod 644 "$trust_proxies"
+          trap 'if [ -n "${container:-}" ]; then docker rm -f "$container" >/dev/null; fi; rm -f "$trust_proxies"' EXIT
           container="$(docker run -d --publish 127.0.0.1::8080 \
-            -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
+            -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=/tmp/avatarvault-ci.sqlite \
             -e CACHE_STORE=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync \
             -e APP_KEY=base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE= \
+            --mount "type=bind,source=$trust_proxies,target=/var/www/html/bootstrap/trust_proxies.php,readonly" \
             avatarvault-runtime:ci)"
-          trap 'docker rm -f "$container" >/dev/null' EXIT
           trap 'docker logs "$container"' ERR
           address="$(docker port "$container" 8080/tcp)"
           curl -fsS -o /dev/null --retry 30 --retry-delay 2 --retry-all-errors "http://$address/up"
@@ -228,6 +232,12 @@ jobs:
               exit(1);
           ')"
           curl -fsS -o /dev/null "http://$address/build/$asset"
+          docker exec "$container" touch /tmp/avatarvault-ci.sqlite
+          docker exec "$container" php artisan migrate --force --no-interaction
+          redirect="$(docker exec "$container" curl -fsS -o /dev/null -w '%{redirect_url}' \
+            -H 'Host: avatarvault.test' -H 'X-Forwarded-Proto: https' \
+            http://127.0.0.1:8080/auth/authentik)"
+          test "$redirect" = 'https://avatarvault.test/auth/oidc/redirect'
           test "$(docker exec "$container" id -u)" -ne 0
           docker exec "$container" test ! -f /var/www/html/.env
 
