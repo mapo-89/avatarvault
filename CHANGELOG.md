@@ -2,6 +2,11 @@
 
 All notable changes to `laravel-avatar-vault` will be documented in this file
 
+## v1.0.7 - 2026-12-27
+
+### 🐛 Fixes
+- Preserve redirects behind trusted proxies
+
 ## v1.0.6 - 2026-12-27
 
 ### 📦 Dependencies
